@@ -1,0 +1,31 @@
+1
+00:00:00,000 --> 00:00:02,973
+Enter code and name, set sequence, choose
+
+2
+00:00:02,973 --> 00:00:05,220
+active status, and toggle paid,
+
+3
+00:00:05,220 --> 00:00:06,960
+allocation, and absence.
+
+4
+00:00:06,960 --> 00:00:10,750
+Enter MEDICAL code, name, set sequence 10,
+
+5
+00:00:10,750 --> 00:00:13,909
+mark active, and enable allocation.
+
+6
+00:00:13,910 --> 00:00:16,442
+Enter code, name, set sequence, choose
+
+7
+00:00:16,442 --> 00:00:18,707
+active status, and configure paid,
+
+8
+00:00:18,707 --> 00:00:20,906
+allocation, and absence settings.
