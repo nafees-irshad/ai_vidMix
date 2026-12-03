@@ -21,8 +21,10 @@ import type { JwtPayload } from '../auth/current-user.decorator.js';
 import { userDir } from '../common/storage.js';
 import { ModelCatalogueService } from '../models/model-catalogue.service.js';
 import { MergeDto } from './dto/merge.dto.js';
+import { NarrateDto } from './dto/narrate.dto.js';
 import { PlanDto } from './dto/plan.dto.js';
 import { RenderDto } from './dto/render.dto.js';
+import { NarratorService } from './narrator.service.js';
 import { PlannerService } from './planner.service.js';
 import { RenderService } from './render.service.js';
 import { VideosService } from './videos.service.js';
@@ -56,6 +58,7 @@ export class VideosController {
   constructor(
     private videos: VideosService,
     private planner: PlannerService,
+    private narrator: NarratorService,
     private renderer: RenderService,
     private catalogue: ModelCatalogueService,
   ) {}
@@ -76,9 +79,16 @@ export class VideosController {
     return this.videos.registerUpload(user.sub, file);
   }
 
+  // Your own script: the model only decides WHEN each line belongs in the video
   @Post('plan')
   plan(@CurrentUser() user: JwtPayload, @Body() dto: PlanDto) {
     return this.planner.plan(user.sub, dto);
+  }
+
+  // The model writes the narration from the video and your description
+  @Post('narrate')
+  narrate(@CurrentUser() user: JwtPayload, @Body() dto: NarrateDto) {
+    return this.narrator.narrate(user.sub, dto);
   }
 
   @Post('render')

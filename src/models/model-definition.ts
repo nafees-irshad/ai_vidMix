@@ -1,6 +1,13 @@
 export const MODEL_CAPABILITIES = ['text', 'vision', 'tts'] as const;
 export type ModelCapability = (typeof MODEL_CAPABILITIES)[number];
 
+// A short voice sample sent with a TTS request for stateless cloning
+export interface VoiceReference {
+  dataUri: string;
+  format: 'wav';
+  transcript?: string;
+}
+
 export interface ModelProviderOptions {
   openrouter?: {
     provider?: {
@@ -17,6 +24,7 @@ export interface ModelProviderOptions {
     sampleRate?: number;
     defaultVoice?: string;
     supportsInstructions?: boolean;
+    supportsCloning?: boolean;
   };
   limits?: {
     maxImagesPerRequest?: number;
@@ -57,5 +65,6 @@ export interface ProviderAdapter {
     input: string,
     voice?: string,
     instructions?: string,
+    reference?: VoiceReference,
   ): Promise<Buffer>;
 }

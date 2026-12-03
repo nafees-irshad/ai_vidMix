@@ -1,7 +1,11 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { OpenRouterService } from '../ai-service/openrouter.service.js';
 import type { ProviderRouting } from '../ai-service/openrouter.service.js';
-import type { ModelDefinition, ProviderAdapter } from './model-definition.js';
+import type {
+  ModelDefinition,
+  ProviderAdapter,
+  VoiceReference,
+} from './model-definition.js';
 
 @Injectable()
 export class OpenRouterProviderAdapter implements ProviderAdapter {
@@ -46,6 +50,7 @@ export class OpenRouterProviderAdapter implements ProviderAdapter {
     input: string,
     voice?: string,
     instructions?: string,
+    reference?: VoiceReference,
   ) {
     const options = model.providerOptions.speech;
     if (!options?.providerSlug || !options.format) {
@@ -60,6 +65,7 @@ export class OpenRouterProviderAdapter implements ProviderAdapter {
       format: options.format,
       voice,
       instructions,
+      reference,
     });
   }
 }

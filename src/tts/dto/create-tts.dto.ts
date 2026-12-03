@@ -2,6 +2,7 @@ import {
   IsIn,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -22,6 +23,11 @@ export class CreateTtsDto {
   @IsString()
   @MaxLength(100)
   voice?: string;
+
+  // a voice created with POST /voices; overrides voice, style and accent
+  @IsOptional()
+  @IsUUID()
+  voiceId?: string;
 
   @IsOptional()
   @IsIn(STYLES)

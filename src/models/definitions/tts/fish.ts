@@ -16,6 +16,7 @@ const fish: ModelDefinition = {
       providerSlug: 'fish-audio',
       format: 'mp3',
       supportsInstructions: true,
+      supportsCloning: true, // set to false if the free endpoint turns out not to accept references
     },
   },
 };

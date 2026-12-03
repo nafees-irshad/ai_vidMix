@@ -9,11 +9,12 @@ import { join } from 'node:path';
 import { userDir } from '../common/storage.js';
 import { groupBeats } from '../media/beats.js';
 import { FfmpegService } from '../media/ffmpeg.service.js';
-import { ModelCatalogueService } from '../models/model-catalogue.service.js';
-import { VideoTaskService } from '../models/video-task.service.js';
 import { buildCues, formatSrt } from '../media/subtitles.js';
 import type { Cue } from '../media/subtitles.js';
+import { ModelCatalogueService } from '../models/model-catalogue.service.js';
+import { VideoTaskService } from '../models/video-task.service.js';
 import { TtsService } from '../tts/tts.service.js';
+import { VoicesService } from '../voices/voices.service.js';
 import { RenderDto } from './dto/render.dto.js';
 
 const HOLD_PAD = 0.35; // pause kept after the voice ends, before the video moves on
@@ -26,6 +27,7 @@ export class RenderService {
     private tts: TtsService,
     private catalogue: ModelCatalogueService,
     private tasks: VideoTaskService,
+    private voices: VoicesService,
   ) {}
 
   async render(userId: number, dto: RenderDto) {
@@ -50,6 +52,7 @@ export class RenderService {
     }
     const model = await this.catalogue.resolve(modelKey, 'tts');
     await this.tasks.selectModel(task.id, 'tts', model.key);
+    const speech = model.providerOptions.speech;
 
     dto.beats.forEach((b, i) => {
       if (!Number.isFinite(b.time) || b.time < 0) {
@@ -57,7 +60,6 @@ export class RenderService {
           `Beat ${i + 1}: timestamp must be a finite, non-negative number.`,
         );
       }
-
       if (b.time > info.duration - 0.1) {
         throw new BadRequestException(
           `Beat ${i + 1}: time ${b.time}s is past the end of the video (${info.duration.toFixed(2)}s)`,
@@ -82,6 +84,23 @@ export class RenderService {
           `Narration at ${s.time}s is ${s.text.length} characters (max ${MAX_TTS_CHARS}). Give some beats later times.`,
         );
       }
+    }
+
+    // Loaded once, then sent with every scene so the whole video uses the same voice
+    const reference = dto.voiceId
+      ? await this.voices.loadReference(userId, dto.voiceId)
+      : undefined;
+    if (reference && !speech?.supportsCloning) {
+      throw new BadRequestException(
+        `Model "${model.key}" is not set up for voice cloning. Use a model with supportsCloning enabled.`,
+      );
+    }
+
+    const warnings: string[] = [];
+    if (!reference && !dto.voice && !speech?.defaultVoice) {
+      warnings.push(
+        'No voiceId, voice or default voice is set for this model, so it may pick a different voice for each scene. Create a voice with POST /voices and pass voiceId.',
+      );
     }
 
     const id = randomUUID();
@@ -109,6 +128,7 @@ export class RenderService {
           voice: dto.voice,
           style: dto.style,
           accent: dto.accent,
+          reference,
         });
         const audioPath = join(workDir, `a${n}.${ext}`);
         await writeFile(audioPath, audio);
@@ -117,8 +137,15 @@ export class RenderService {
         const hold = audioSeconds + HOLD_PAD; // video stays frozen while the voice speaks
         const total = play + hold;
 
+        let srtName: string | undefined;
         if (dto.subtitles) {
           const cues = buildCues(scene.text, audioSeconds);
+          srtName = `s${n}.srt`;
+          await writeFile(
+            join(workDir, srtName),
+            formatSrt(cues, play),
+            'utf8',
+          );
           allCues.push(
             ...cues.map((c) => ({
               ...c,
@@ -136,6 +163,7 @@ export class RenderService {
           audioPath,
           audioDelay: play,
           totalLength: total,
+          srtName,
           workDir,
           outName,
           fps,
@@ -183,6 +211,7 @@ export class RenderService {
       return {
         taskId: task.id,
         model: model.key,
+        voiceId: dto.voiceId ?? null,
         file: outFile,
         url: `/videos/output/${outFile}`,
         subtitleFile,
@@ -190,6 +219,7 @@ export class RenderService {
         sourceSeconds: Number(info.duration.toFixed(2)),
         durationSeconds: Number(offset.toFixed(2)),
         scenes: report,
+        warnings,
       };
     } finally {
       await rm(workDir, { recursive: true, force: true });

@@ -1,0 +1,55 @@
+1
+00:00:00,000 --> 00:00:02,611
+This screen is for creating a new leave
+
+2
+00:00:02,611 --> 00:00:05,355
+type, starting with its Identity details.
+
+3
+00:00:07,705 --> 00:00:10,552
+Code and Name label the leave type.
+
+4
+00:00:18,902 --> 00:00:21,564
+Sequence sets the display order, with
+
+5
+00:00:21,564 --> 00:00:23,003
+lower numbers first.
+
+6
+00:00:26,353 --> 00:00:29,215
+Status shows if the type is active or
+
+7
+00:00:29,215 --> 00:00:29,911
+archived.
+
+8
+00:00:29,911 --> 00:00:32,309
+Archived types stay in history.
+
+9
+00:00:34,659 --> 00:00:37,872
+Paid decides salary: if ticked, pay
+
+10
+00:00:37,872 --> 00:00:41,268
+continues; if not, salary is reduced.
+
+11
+00:00:43,618 --> 00:00:46,344
+Requires allocation means the type has a
+
+12
+00:00:46,344 --> 00:00:49,002
+balance, so days must be granted first.
+
+13
+00:00:49,002 --> 00:00:51,727
+Counts as absence tags the leave for the
+
+14
+00:00:51,727 --> 00:00:53,022
+absenteeism report.

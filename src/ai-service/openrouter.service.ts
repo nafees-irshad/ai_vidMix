@@ -1,5 +1,6 @@
 import { BadGatewayException, HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { VoiceReference } from '../models/model-definition.js';
 
 const BASE_URL = 'https://openrouter.ai/api/v1';
 
@@ -30,6 +31,7 @@ export interface SpeechParams {
   providerSlug: string;
   voice?: string;
   instructions?: string;
+  reference?: VoiceReference;
 }
 
 @Injectable()
@@ -54,6 +56,20 @@ export class OpenRouterService {
         provider: { only: [p.providerSlug] },
         ...(p.voice && { voice: p.voice }),
         ...(p.instructions && { instructions: p.instructions }),
+        ...(p.reference && {
+          input_references: [
+            {
+              type: 'input_audio',
+              input_audio: {
+                data: p.reference.dataUri,
+                format: p.reference.format,
+              },
+            },
+            ...(p.reference.transcript
+              ? [{ type: 'text', text: p.reference.transcript }]
+              : []),
+          ],
+        }),
       }),
     });
 
@@ -142,8 +158,7 @@ export class OpenRouterService {
           })
         : undefined;
     const provider =
-      parsed?.error?.metadata?.provider_name ??
-      parsed?.metadata?.provider_name;
+      parsed?.error?.metadata?.provider_name ?? parsed?.metadata?.provider_name;
     const providerDetail = provider ? ` from ${provider}` : '';
 
     return new BadGatewayException({

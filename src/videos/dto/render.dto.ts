@@ -8,11 +8,11 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   MaxLength,
   Min,
   MinLength,
-  IsUUID,
   ValidateNested,
 } from 'class-validator';
 import { ACCENTS, STYLES } from '../../tts/voice-presets.js';
@@ -38,7 +38,7 @@ export class RenderDto {
   @IsUUID()
   taskId?: string;
 
-  // paste the "beats" array from /videos/plan, edit any time or text first if needed
+  // paste the "beats" array from /videos/plan or /videos/narrate, edit any time or text first if needed
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(60)
@@ -55,6 +55,11 @@ export class RenderDto {
   @IsString()
   @MaxLength(100)
   voice?: string;
+
+  // cloned voice used for every scene of the video (from POST /voices)
+  @IsOptional()
+  @IsUUID()
+  voiceId?: string;
 
   @IsOptional()
   @IsIn(STYLES)

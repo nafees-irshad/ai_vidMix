@@ -5,6 +5,7 @@ import { UsersModule } from './users/users.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { TtsModule } from './tts/tts.module.js';
 import { VideosModule } from './videos/videos.module.js';
+import { VoicesModule } from './voices/voices.module.js';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { VideosModule } from './videos/videos.module.js';
     UsersModule,
     AuthModule,
     TtsModule,
+    VoicesModule,
     VideosModule,
   ],
 })

@@ -155,6 +155,27 @@ export class FfmpegService {
     ]);
   }
 
+  // Cleans a voice sample for cloning: mono 44.1 kHz WAV, leading silence removed, level-normalised.
+  async prepareVoiceSample(inPath: string, outPath: string, maxSeconds = 30) {
+    await run('ffmpeg', [
+      '-y',
+      '-i',
+      inPath,
+      '-vn',
+      '-t',
+      String(maxSeconds),
+      '-ac',
+      '1',
+      '-ar',
+      '44100',
+      '-af',
+      'silenceremove=start_periods=1:start_duration=0.1:start_threshold=-45dB,highpass=f=60,loudnorm=I=-20:TP=-2:LRA=11',
+      '-c:a',
+      'pcm_s16le',
+      outPath,
+    ]);
+  }
+
   // One clip = play a slice of the video, then freeze on its last frame while the narration plays.
   async renderSegment(p: SegmentRenderParams) {
     const still = p.duration < 0.05;

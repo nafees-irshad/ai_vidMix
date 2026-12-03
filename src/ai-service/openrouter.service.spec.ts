@@ -11,12 +11,14 @@ describe('OpenRouterService', () => {
   });
 
   it('sends provider exclusions for a chat request', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({ choices: [{ message: { content: 'ok' } }] }),
-        { status: 200 },
-      ),
-    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ choices: [{ message: { content: 'ok' } }] }),
+          { status: 200 },
+        ),
+      );
     vi.stubGlobal('fetch', fetchMock);
     const service = new OpenRouterService(
       new ConfigService({ OPENROUTER_API_KEY: 'test-key' }),
@@ -92,7 +94,9 @@ describe('OpenRouterService', () => {
     );
 
     try {
-      await service.chat('provider/model', [{ role: 'user', content: 'hello' }]);
+      await service.chat('provider/model', [
+        { role: 'user', content: 'hello' },
+      ]);
       throw new Error('Expected the OpenRouter request to fail');
     } catch (error) {
       expect(error).toBeInstanceOf(BadGatewayException);

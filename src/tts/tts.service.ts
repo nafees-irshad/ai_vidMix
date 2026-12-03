@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
@@ -8,8 +9,10 @@ import { createReadStream } from 'node:fs';
 import { access, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ModelCatalogueService } from '../models/model-catalogue.service.js';
+import type { VoiceReference } from '../models/model-definition.js';
 import { ProviderAdapterRegistry } from '../models/provider-adapter.registry.js';
 import { OpenRouterService } from '../ai-service/openrouter.service.js';
+import { VoicesService } from '../voices/voices.service.js';
 import { CreateTtsDto } from './dto/create-tts.dto.js';
 import {
   ACCENTS,
@@ -29,6 +32,7 @@ export interface TtsRequest {
   voice?: string;
   style: Style;
   accent: Accent;
+  reference?: VoiceReference; // set when a cloned voice is used
 }
 
 @Injectable()
@@ -39,6 +43,7 @@ export class TtsService {
     private readonly catalogue: ModelCatalogueService,
     private readonly adapters: ProviderAdapterRegistry,
     private readonly openrouter: OpenRouterService,
+    private readonly voices: VoicesService,
   ) {}
 
   // Returns playable audio (mp3, or wav for pcm models) without saving it
@@ -52,14 +57,24 @@ export class TtsService {
         `TTS model "${model.key}" has no configured output format.`,
       );
     }
-    const voice = req.voice ?? speech.defaultVoice;
-    const instructions = speech.supportsInstructions
-      ? `${STYLE_INSTRUCTIONS[req.style]} ${ACCENT_INSTRUCTIONS[req.accent]}`
-      : undefined;
+    if (req.reference && !speech.supportsCloning) {
+      throw new BadRequestException(
+        `Model "${model.key}" is not set up for voice cloning. Use a model with supportsCloning enabled.`,
+      );
+    }
+
+    // A cloned voice carries its own accent and tone, so no preset voice or style text is added
+    const voice = req.reference
+      ? undefined
+      : (req.voice ?? speech.defaultVoice);
+    const instructions =
+      !req.reference && speech.supportsInstructions
+        ? `${STYLE_INSTRUCTIONS[req.style]} ${ACCENT_INSTRUCTIONS[req.accent]}`
+        : undefined;
 
     const raw = await this.adapters
       .get(model.adapter)
-      .speech(model, req.text, voice, instructions);
+      .speech(model, req.text, voice, instructions, req.reference);
 
     return speech.format === 'pcm'
       ? { audio: pcmToWav(raw, speech.sampleRate ?? 24000), ext: 'wav' }
@@ -69,7 +84,10 @@ export class TtsService {
   async generate(userId: number, dto: CreateTtsDto) {
     const model = await this.catalogue.resolve(dto.model, 'tts');
     const speech = model.providerOptions.speech;
-    const { audio, ext } = await this.synthesize(dto);
+    const reference = dto.voiceId
+      ? await this.voices.loadReference(userId, dto.voiceId)
+      : undefined;
+    const { audio, ext } = await this.synthesize({ ...dto, reference });
     const file = `${randomUUID()}.${ext}`;
 
     await mkdir(join(this.baseDir, String(userId)), { recursive: true });
@@ -79,8 +97,10 @@ export class TtsService {
       file,
       url: `/tts/${file}`,
       model: model.key,
-      voice: dto.voice ?? speech?.defaultVoice ?? null,
-      instructionsApplied: speech?.supportsInstructions ?? false,
+      voice: reference ? null : (dto.voice ?? speech?.defaultVoice ?? null),
+      voiceId: dto.voiceId ?? null,
+      instructionsApplied:
+        !reference && (speech?.supportsInstructions ?? false),
       characters: dto.text.length,
     };
   }
@@ -112,6 +132,7 @@ export class TtsService {
         defaultVoice: model.providerOptions.speech?.defaultVoice ?? null,
         supportsInstructions:
           model.providerOptions.speech?.supportsInstructions ?? false,
+        supportsCloning: model.providerOptions.speech?.supportsCloning ?? false,
         voices:
           live.find((entry) => entry.id === model.modelId)?.supported_voices ??
           [],
