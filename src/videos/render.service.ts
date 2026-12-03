@@ -9,6 +9,8 @@ import { join } from 'node:path';
 import { userDir } from '../common/storage.js';
 import { groupBeats } from '../media/beats.js';
 import { FfmpegService } from '../media/ffmpeg.service.js';
+import { ModelCatalogueService } from '../models/model-catalogue.service.js';
+import { VideoTaskService } from '../models/video-task.service.js';
 import { buildCues, formatSrt } from '../media/subtitles.js';
 import type { Cue } from '../media/subtitles.js';
 import { TtsService } from '../tts/tts.service.js';
@@ -22,6 +24,8 @@ export class RenderService {
   constructor(
     private ffmpeg: FfmpegService,
     private tts: TtsService,
+    private catalogue: ModelCatalogueService,
+    private tasks: VideoTaskService,
   ) {}
 
   async render(userId: number, dto: RenderDto) {
@@ -36,7 +40,24 @@ export class RenderService {
     if (!info.hasVideo)
       throw new BadRequestException('File has no video stream');
 
+    const task = await this.tasks.resolve(userId, dto.videoFile, dto.taskId);
+    const modelKey =
+      dto.model ?? (await this.tasks.getSelectedModel(task.id, 'tts'));
+    if (!modelKey) {
+      throw new BadRequestException(
+        'Select a TTS model or provide one in the render request.',
+      );
+    }
+    const model = await this.catalogue.resolve(modelKey, 'tts');
+    await this.tasks.selectModel(task.id, 'tts', model.key);
+
     dto.beats.forEach((b, i) => {
+      if (!Number.isFinite(b.time) || b.time < 0) {
+        throw new BadRequestException(
+          `Beat ${i + 1}: timestamp must be a finite, non-negative number.`,
+        );
+      }
+
       if (b.time > info.duration - 0.1) {
         throw new BadRequestException(
           `Beat ${i + 1}: time ${b.time}s is past the end of the video (${info.duration.toFixed(2)}s)`,
@@ -84,7 +105,7 @@ export class RenderService {
 
         const { audio, ext } = await this.tts.synthesize({
           text: scene.text,
-          model: dto.model,
+          model: model.key,
           voice: dto.voice,
           style: dto.style,
           accent: dto.accent,
@@ -96,15 +117,8 @@ export class RenderService {
         const hold = audioSeconds + HOLD_PAD; // video stays frozen while the voice speaks
         const total = play + hold;
 
-        let srtName: string | undefined;
         if (dto.subtitles) {
           const cues = buildCues(scene.text, audioSeconds);
-          srtName = `s${n}.srt`;
-          await writeFile(
-            join(workDir, srtName),
-            formatSrt(cues, play),
-            'utf8',
-          );
           allCues.push(
             ...cues.map((c) => ({
               ...c,
@@ -122,7 +136,6 @@ export class RenderService {
           audioPath,
           audioDelay: play,
           totalLength: total,
-          srtName,
           workDir,
           outName,
           fps,
@@ -168,6 +181,8 @@ export class RenderService {
       }
 
       return {
+        taskId: task.id,
+        model: model.key,
         file: outFile,
         url: `/videos/output/${outFile}`,
         subtitleFile,

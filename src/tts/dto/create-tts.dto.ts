@@ -5,8 +5,6 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
-import { TTS_MODEL_KEYS } from '../tts-models.js';
-import type { TtsModelKey } from '../tts-models.js';
 import { ACCENTS, STYLES } from '../voice-presets.js';
 import type { Accent, Style } from '../voice-presets.js';
 
@@ -16,8 +14,9 @@ export class CreateTtsDto {
   @MaxLength(4000)
   text: string;
 
-  @IsIn(TTS_MODEL_KEYS)
-  model: TtsModelKey;
+  @IsString()
+  @MinLength(1)
+  model: string;
 
   @IsOptional()
   @IsString()

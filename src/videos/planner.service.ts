@@ -8,15 +8,28 @@ import { access, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { userDir } from '../common/storage.js';
-import { normalizeTimes, splitBeats } from '../media/beats.js';
+import { splitBeats } from '../media/beats.js';
 import { FfmpegService } from '../media/ffmpeg.service.js';
-import { OpenRouterService } from '../openrouter/openrouter.service.js';
+import { ModelCatalogueService } from '../models/model-catalogue.service.js';
+import { ProviderAdapterRegistry } from '../models/provider-adapter.registry.js';
+import { VideoTaskService } from '../models/video-task.service.js';
 import { PlanDto } from './dto/plan.dto.js';
 
 const MAX_BEATS = 60;
 
 // About one frame per second; longer videos get a wider step so the frame count stays capped
-function sampleTimes(duration: number, maxFrames: number): number[] {
+export function sampleTimes(duration: number, maxFrames: number): number[] {
+  if (maxFrames > 1 && maxFrames <= 3) {
+    const last = Math.max(0, duration - 0.2);
+    return [
+      ...new Set(
+        Array.from({ length: maxFrames }, (_, index) =>
+          Math.round(((last * index) / (maxFrames - 1)) * 10) / 10,
+        ),
+      ),
+    ];
+  }
+
   const step = Math.max(1, duration / maxFrames);
   const out: number[] = [];
   for (let t = 0; t < duration - 0.2; t += step)
@@ -45,22 +58,93 @@ function parseAnchors(
     );
   }
 
+  if (!Array.isArray(arr)) {
+    throw new BadGatewayException('Model response must be a JSON array.');
+  }
+
   const map = new Map<number, { time: number; reason: string }>();
   for (const item of arr) {
     const beat = Number(item?.beat);
     const time = Number(item?.time);
-    if (Number.isInteger(beat) && Number.isFinite(time)) {
-      map.set(beat, { time, reason: String(item?.reason ?? '') });
+
+    if (!Number.isInteger(beat) || beat < 1 || !Number.isFinite(time)) {
+      throw new BadGatewayException(
+        'Model returned a malformed beat or timestamp.',
+      );
     }
+
+    if (map.has(beat)) {
+      throw new BadGatewayException(
+        `Model returned duplicate timestamps for beat ${beat}.`,
+      );
+    }
+
+    map.set(beat, { time, reason: String(item?.reason ?? '') });
   }
   return map;
+}
+
+function validateAnchors(
+  anchors: Map<number, { time: number; reason: string }>,
+  beatCount: number,
+  frameTimes: number[],
+  duration: number,
+): { time: number; reason: string }[] {
+  const validated: { time: number; reason: string }[] = [];
+  let previous = 0;
+
+  for (let index = 1; index <= beatCount; index++) {
+    const anchor = anchors.get(index);
+
+    if (!anchor) {
+      throw new BadGatewayException(
+        `Model did not return a timestamp for beat ${index}. Please retry planning.`,
+      );
+    }
+
+    if (anchor.time < 0 || anchor.time >= duration) {
+      throw new BadGatewayException(
+        `Model returned an out-of-range timestamp (${anchor.time}s) for beat ${index}.`,
+      );
+    }
+
+    // Accept only timestamps belonging to frames actually sent to the model.
+    const matchedFrame = frameTimes.find(
+      (frameTime) => Math.abs(frameTime - anchor.time) <= 0.11,
+    );
+
+    if (matchedFrame === undefined) {
+      throw new BadGatewayException(
+        `Model timestamp ${anchor.time}s for beat ${index} does not match a sampled frame. Please retry planning.`,
+      );
+    }
+
+    if (index > 1 && matchedFrame < previous) {
+      throw new BadGatewayException(
+        `Model timestamps go backwards at beat ${index}. Please retry planning.`,
+      );
+    }
+
+    validated.push({ time: matchedFrame, reason: anchor.reason });
+    previous = matchedFrame;
+  }
+
+  if (anchors.size > beatCount) {
+    throw new BadGatewayException(
+      `Model returned ${anchors.size} timestamps for ${beatCount} beats.`,
+    );
+  }
+
+  return validated;
 }
 
 @Injectable()
 export class PlannerService {
   constructor(
     private ffmpeg: FfmpegService,
-    private openrouter: OpenRouterService,
+    private catalogue: ModelCatalogueService,
+    private adapters: ProviderAdapterRegistry,
+    private tasks: VideoTaskService,
   ) {}
 
   async plan(userId: number, dto: PlanDto) {
@@ -75,6 +159,17 @@ export class PlannerService {
     if (!info.hasVideo)
       throw new BadRequestException('File has no video stream');
 
+    const task = await this.tasks.resolve(userId, dto.videoFile, dto.taskId);
+    const modelKey =
+      dto.model ?? (await this.tasks.getSelectedModel(task.id, 'vision'));
+    if (!modelKey) {
+      throw new BadRequestException(
+        'Select a vision model or provide one in the planning request.',
+      );
+    }
+    const model = await this.catalogue.resolve(modelKey, 'vision');
+    await this.tasks.selectModel(task.id, 'vision', model.key);
+
     const beatTexts = splitBeats(dto.description);
     if (!beatTexts.length)
       throw new BadRequestException('Description is empty');
@@ -84,7 +179,17 @@ export class PlannerService {
       );
     }
 
-    const times = sampleTimes(info.duration, dto.maxFrames);
+    const maxImages = model.providerOptions.limits?.maxImagesPerRequest;
+    const frameLimit = maxImages
+      ? Math.min(dto.maxFrames, maxImages)
+      : dto.maxFrames;
+    const times = sampleTimes(info.duration, frameLimit);
+    const warnings =
+      frameLimit < dto.maxFrames
+        ? [
+            `${model.displayName} accepts at most ${maxImages} images per request; sampled ${times.length} frames.`,
+          ]
+        : [];
 
     const tmp = await mkdtemp(join(tmpdir(), 'frames-'));
     try {
@@ -105,36 +210,32 @@ export class PlannerService {
       });
 
       // large token budget: some free models spend tokens on reasoning before answering
-      const raw = await this.openrouter.chat(
-        dto.model,
+      const raw = await this.adapters.get(model.adapter).complete(
+        model,
         [{ role: 'user', content }],
         8000,
+        dto.excludeProviders,
       );
       const anchors = parseAnchors(raw);
-
-      const warnings: string[] = [];
-      const rawTimes = beatTexts.map((_, i) => {
-        const found = anchors.get(i + 1);
-        if (!found) {
-          warnings.push(
-            `Model gave no time for beat ${i + 1}; it uses the previous beat's time.`,
-          );
-          return NaN;
-        }
-        return found.time;
-      });
-      const finalTimes = normalizeTimes(rawTimes, info.duration);
+      const validatedAnchors = validateAnchors(
+        anchors,
+        beatTexts.length,
+        times,
+        info.duration,
+      );
 
       return {
         videoFile: dto.videoFile,
+        taskId: task.id,
         durationSeconds: info.duration,
-        model: dto.model,
+        model: model.modelId,
+        modelKey: model.key,
         framesSent: times.length,
         beats: beatTexts.map((text, i) => ({
           index: i + 1,
-          time: finalTimes[i],
+          time: validatedAnchors[i].time,
           text,
-          reason: anchors.get(i + 1)?.reason ?? '',
+          reason: validatedAnchors[i].reason,
         })),
         warnings,
       };

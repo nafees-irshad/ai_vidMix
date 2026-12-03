@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { userDir } from '../common/storage.js';
 import { FfmpegService } from '../media/ffmpeg.service.js';
 import { buildSrt } from '../media/subtitles.js';
+import { VideoTaskService } from '../models/video-task.service.js';
 import { MergeDto } from './dto/merge.dto.js';
 
 const OUTPUT_RE = /^[0-9a-f-]{36}\.(mp4|srt)$/i;
@@ -17,7 +18,10 @@ const MIME = { mp4: 'video/mp4', srt: 'text/plain; charset=utf-8' } as const;
 
 @Injectable()
 export class VideosService {
-  constructor(private ffmpeg: FfmpegService) {}
+  constructor(
+    private ffmpeg: FfmpegService,
+    private tasks: VideoTaskService,
+  ) {}
 
   private async mustExist(path: string, label: string) {
     try {
@@ -27,12 +31,21 @@ export class VideosService {
     }
   }
 
-  async registerUpload(file: { path: string; filename: string; size: number }) {
+  async registerUpload(
+    userId: number,
+    file: { path: string; filename: string; size: number },
+  ) {
     try {
       const info = await this.ffmpeg.probe(file.path);
       if (!info.hasVideo)
         throw new BadRequestException('File has no video stream');
-      return { file: file.filename, sizeBytes: file.size, ...info };
+      const task = await this.tasks.createOrFind(userId, file.filename);
+      return {
+        file: file.filename,
+        taskId: task.id,
+        sizeBytes: file.size,
+        ...info,
+      };
     } catch (e) {
       await rm(file.path, { force: true });
       throw e;

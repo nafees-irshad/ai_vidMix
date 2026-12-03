@@ -19,7 +19,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { JwtPayload } from '../auth/current-user.decorator.js';
 import { userDir } from '../common/storage.js';
-import { OpenRouterService } from '../openrouter/openrouter.service.js';
+import { ModelCatalogueService } from '../models/model-catalogue.service.js';
 import { MergeDto } from './dto/merge.dto.js';
 import { PlanDto } from './dto/plan.dto.js';
 import { RenderDto } from './dto/render.dto.js';
@@ -57,20 +57,23 @@ export class VideosController {
     private videos: VideosService,
     private planner: PlannerService,
     private renderer: RenderService,
-    private openrouter: OpenRouterService,
+    private catalogue: ModelCatalogueService,
   ) {}
 
   @Get('vision-models')
   visionModels() {
-    return this.openrouter.listFreeVisionModels();
+    return this.catalogue.list('vision');
   }
 
   @Post('upload')
   @UseInterceptors(FileInterceptor('video', uploadOptions))
-  upload(@UploadedFile() file: Express.Multer.File) {
+  upload(
+    @CurrentUser() user: JwtPayload,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
     if (!file)
       throw new BadRequestException('Send a file in the "video" field');
-    return this.videos.registerUpload(file);
+    return this.videos.registerUpload(user.sub, file);
   }
 
   @Post('plan')

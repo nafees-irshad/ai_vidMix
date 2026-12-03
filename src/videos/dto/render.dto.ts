@@ -12,16 +12,15 @@ import {
   MaxLength,
   Min,
   MinLength,
+  IsUUID,
   ValidateNested,
 } from 'class-validator';
-import { TTS_MODEL_KEYS } from '../../tts/tts-models.js';
-import type { TtsModelKey } from '../../tts/tts-models.js';
 import { ACCENTS, STYLES } from '../../tts/voice-presets.js';
 import type { Accent, Style } from '../../tts/voice-presets.js';
 
 export class RenderBeatDto {
   // the moment in the video where the video pauses and this text is spoken
-  @IsNumber()
+  @IsNumber({ allowNaN: false, allowInfinity: false })
   @Min(0)
   time: number;
 
@@ -35,6 +34,10 @@ export class RenderDto {
   @Matches(/^[0-9a-f-]{36}\.(mp4|mov|mkv|webm)$/i)
   videoFile: string;
 
+  @IsOptional()
+  @IsUUID()
+  taskId?: string;
+
   // paste the "beats" array from /videos/plan, edit any time or text first if needed
   @IsArray()
   @ArrayMinSize(1)
@@ -43,8 +46,10 @@ export class RenderDto {
   @Type(() => RenderBeatDto)
   beats: RenderBeatDto[];
 
-  @IsIn(TTS_MODEL_KEYS)
-  model: TtsModelKey;
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  model?: string;
 
   @IsOptional()
   @IsString()

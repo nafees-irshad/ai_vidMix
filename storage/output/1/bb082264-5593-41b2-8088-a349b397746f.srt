@@ -1,0 +1,31 @@
+1
+00:00:00,000 --> 00:00:01,785
+Welcome to Leave Type.
+
+2
+00:00:01,785 --> 00:00:04,624
+Starting with the Identity section.
+
+3
+00:00:05,974 --> 00:00:08,507
+Code and Name label the leave type.
+
+4
+00:00:17,857 --> 00:00:20,377
+Sequence sets the display order, lower
+
+5
+00:00:20,377 --> 00:00:21,305
+numbers first.
+
+6
+00:00:24,655 --> 00:00:27,471
+Status controls whether this leave type
+
+7
+00:00:27,471 --> 00:00:28,338
+can be used.
+
+8
+00:00:28,338 --> 00:00:31,082
+Active means employees can request it.

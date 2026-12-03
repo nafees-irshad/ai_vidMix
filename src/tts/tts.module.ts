@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
-import { OpenRouterModule } from '../openrouter/openrouter.module.js';
+import { ModelsModule } from '../models/models.module.js';
+import { AiServiceModule } from '../ai-service/ai-service.module.js';
 import { TtsController } from './tts.controller.js';
 import { TtsService } from './tts.service.js';
 
 @Module({
-  imports: [AuthModule, OpenRouterModule],
+  imports: [AuthModule, ModelsModule, AiServiceModule],
   controllers: [TtsController],
   providers: [TtsService],
   exports: [TtsService],

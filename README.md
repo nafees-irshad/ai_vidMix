@@ -31,6 +31,47 @@
 $ npm install
 ```
 
+## AI model catalogue
+
+Model definitions live in `src/models/definitions`, grouped by capability, and
+are imported by `src/models/model-registry.ts`. Each definition records its
+capabilities, modalities, provider model ID, free status, adapter,
+and provider-specific options. Add a definition file and register it there;
+the model catalogue synchronizes definitions to MySQL at application startup.
+The `openrouter` adapter also discovers compatible models from OpenRouter and
+stores their capability metadata in the same catalogue.
+
+Provider implementations and clients live in `src/ai-service`. Groq-backed
+models require `GROQ_API_KEY`. The registered `qwen/qwen3.8-27b` model supports
+text and vision, but Groq allows at most three images per request; the planner
+caps its sampled frames accordingly. Groq currently lists this model as paid.
+Vision model listings include both free and paid options; check `isFree` before
+selecting one. Test a text-capable model with authenticated `POST /models/test`:
+
+```json
+{ "model": "qwen/qwen3.8-27b", "prompt": "Reply only with OK." }
+```
+
+The registered `nvidia/nemotron-3.5-super-vl:free` model is available for text
+and vision through OpenRouter, with reasoning enabled in its provider options.
+
+Run the TypeORM migration before starting the updated application:
+
+```bash
+$ npm run migration:run
+```
+
+Authenticated clients can list models with `GET /models?capability=vision`
+(`text`, `vision`, or `tts`), and store or read per-task selections through
+`POST /models/tasks/:taskId/selections` and
+`GET /models/tasks/:taskId/selections`. Video uploads now return a `taskId`;
+planning and rendering also resolve older requests by the uploaded video file.
+Planner requests may include `excludeProviders`, for example `["Nvidia"]`, to
+exclude an OpenRouter provider for that request.
+Render subtitles are returned as a separate SRT file and are not burned into
+the MP4. Load the returned `subtitleUrl` once in the player to show captions.
+Set `subtitles` to `false` in the render request to omit them.
+
 ## Compile and run the project
 
 ```bash
